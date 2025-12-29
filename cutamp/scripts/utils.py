@@ -10,7 +10,7 @@
 import logging
 import sys
 
-from cutamp.task_planning.constraints import KinematicConstraint, StablePlacement, Collision, Motion, ValidPush
+from cutamp.task_planning.constraints import COMPlacement, KinematicConstraint, StablePlacement, Collision, Motion, ValidPush
 from cutamp.task_planning.costs import TrajectoryLength
 
 
@@ -28,6 +28,16 @@ default_constraint_to_mult = {
         "min_obj_dist": 1e-1,
         "align_yaw": 5e-2,
     },
+    COMPlacement.type: {
+        "block0_in_xy": 100.0,      # Weight for XY
+        "block0_support": 1.0,    # Weight for Z (slightly higher)
+        "block1_in_xy": 100.0,
+        "block1_support": 1.0,
+        "block2_in_xy": 100.0,
+        "block2_support": 1.0,
+        "block3_in_xy": 100.0,
+        "block3_support": 1.0,
+    }
 }
 
 
@@ -79,6 +89,36 @@ default_constraint_to_tol = {
         "shelf_support": 1e-2,
         "stove_in_xy": 1e-3,
         "stove_support": 1e-2,
+        "block0_in_xy": 1e-3,
+        "block0_support": 1e-2,
+        "block1_in_xy": 1e-3,
+        "block1_support": 1e-2,
+        "block2_in_xy": 1e-3,
+        "block2_support": 1e-2,
+        "block3_in_xy": 1e-3,
+        "block3_support": 1e-2,
+    },
+    COMPlacement.type: {
+        "goal_in_xy": 1e-3,
+        "goal_support": 1e-2,
+        "platform0_in_xy": 1e-3,
+        "platform0_support": 1e-2,
+        "floor_in_xy": 1e-3,
+        "floor_support": 1e-2,
+        "table_in_xy": 1e-3,
+        "table_support": 1e-2,
+        "shelf_in_xy": 1e-3,
+        "shelf_support": 1e-2,
+        "stove_in_xy": 1e-3,
+        "stove_support": 1e-2,
+        "block0_in_xy": 1e-3,
+        "block0_support": 1e-1,
+        "block1_in_xy": 1e-3,
+        "block1_support": 1e-1,
+        "block2_in_xy": 1e-3,
+        "block2_support": 1e-1,
+        "block3_in_xy": 1e-3,
+        "block3_support": 1e-1,
     },
     ValidPush.type: {"dist_from_button": 0.0},
 }

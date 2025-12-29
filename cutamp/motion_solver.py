@@ -22,7 +22,7 @@ from curobo.wrap.reacher.motion_gen import MotionGenPlanConfig
 from cutamp.utils.common import Particles, action_6dof_to_mat4x4, action_4dof_to_mat4x4
 from cutamp.config import TAMPConfiguration
 from cutamp.optimize_plan import PlanContainer
-from cutamp.tamp_domain import MoveHolding, Push, PushStick, MoveFree, Place, Pick
+from cutamp.tamp_domain import MoveHolding, PlaceOnDynamicSurface, Push, PushStick, MoveFree, Place, Pick
 from cutamp.tamp_world import TAMPWorld
 from cutamp.utils.timer import TorchTimer
 from cutamp.utils.visualizer import Visualizer
@@ -212,7 +212,7 @@ def solve_curobo(
             ts = visualizer.log_joint_trajectory(all_pos, timeline=timeline, start_time=ts, dt=dt)
 
         # Place
-        elif op_name == Place.name:
+        elif op_name == Place.name or op_name == PlaceOnDynamicSurface.name:
             obj, grasp, placement, surface, q = ground_op.values
             assert last_js is not None
 

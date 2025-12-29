@@ -39,6 +39,9 @@ def load_demo_env(name: str) -> TAMPEnvironment:
     elif name == "blocks":
         env_path = os.path.join(get_env_dir(), "obstacle_blocks_large_region.yml")
         env = load_env(env_path)
+    elif name == "block_stacking":
+        env_path = os.path.join(get_env_dir(), "block_stacking.yml")
+        env = load_env(env_path)
     elif name == "unpack":
         env_path = os.path.join(get_env_dir(), "unpack_3.yml")
         env = load_env(env_path)
@@ -76,7 +79,7 @@ def entrypoint():
         "--env",
         help="Environment name to run",
         default="tetris_3",
-        choices=["tetris_1", "tetris_2", "tetris_3", "tetris_5", "book_shelf", "stick_button", "blocks", "unpack"],
+        # choices=["tetris_1", "tetris_2", "tetris_3", "tetris_5", "book_shelf", "stick_button", "blocks", "unpack"],
     )
     parser.add_argument(
         "-n", "--num_particles", type=int, default=1024, help="Number of particles to use (i.e. batch size)"

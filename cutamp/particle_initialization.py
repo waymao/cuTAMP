@@ -12,8 +12,10 @@ from typing import Optional
 
 import roma
 import torch
-from curobo.geom.types import Cuboid
+from curobo.geom.types import Cuboid, Obstacle
 from curobo.types.math import Pose
+
+from jaxtyping import Float
 
 from cutamp.config import TAMPConfiguration
 from cutamp.costs import sphere_to_sphere_overlap
@@ -23,7 +25,7 @@ from cutamp.samplers import (
     place_4dof_sampler,
     sample_yaw,
 )
-from cutamp.tamp_domain import MoveFree, MoveHolding, Pick, Place, Push, PushStick
+from cutamp.tamp_domain import MoveFree, MoveHolding, Pick, Place, PlaceOnDynamicSurface, Push, PushStick
 from cutamp.tamp_world import TAMPWorld
 from cutamp.task_planning import PlanSkeleton
 from cutamp.utils.common import (
@@ -57,6 +59,95 @@ class ParticleInitializer:
         self.push_button_cache = {}
         self.push_stick_cache = {}
         self.failed_push = set()
+
+    def _find_surface_placement(self, surface: str, plan_skeleton: PlanSkeleton, current_idx: int) -> Optional[str]:
+        """
+        Find the placement parameter for a surface if it was placed earlier in the plan.
+        This is used for block stacking where we need to sample relative to where a block was placed.
+
+        Args:
+            surface: The surface object name (e.g., "block0")
+            plan_skeleton: The full plan skeleton
+            current_idx: Current operator index (we only look at earlier operators)
+
+        Returns:
+            The placement parameter name if found, None otherwise
+        """
+        from cutamp.tamp_domain import Place, PlaceOnDynamicSurface
+
+        # Look through earlier operators to see if this surface was placed
+        for idx in range(current_idx):
+            ground_op = plan_skeleton[idx]
+            if ground_op.operator.name in (Place.name, PlaceOnDynamicSurface.name):
+                obj, grasp, placement, _, q = ground_op.values
+                # Check if the object being placed matches our surface
+                if obj == surface:
+                    return placement
+        return None
+
+    def _place_on_dynamic_surface(
+        self,
+        num_samples: int,
+        obj: Obstacle,
+        obj_spheres: Float[torch.Tensor, "n 4"],
+        surface: Obstacle,
+        surface_placements: Float[torch.Tensor, "num_samples 4"]
+    ) -> Float[torch.Tensor, "num_samples 4"]:
+        """
+        Sample placement poses for an object on a dynamic surface (like block stacking).
+        Instead of using the surface's initial pose, we use the sampled placement poses.
+
+        Args:
+            num_samples: Number of samples to generate
+            obj: Object to place
+            obj_spheres: Object collision spheres in local frame
+            surface: Surface object (contains AABB info)
+            surface_placements: Sampled placements of the surface [num_samples, 4] (x, y, z, yaw)
+
+        Returns:
+            Sampled placement poses in world frame [num_samples, 4]
+        """
+        # Determine the z-position of the min of the object spheres (in object frame)
+        sph_bottom = obj_spheres[:, 2] - obj_spheres[:, 3]
+        obj_bottom = sph_bottom.min()  # used as a delta
+        obj_z_delta = -obj_bottom
+
+        # Get surface AABB in its local frame
+        if isinstance(surface, Cuboid):
+            aabb_xy = surface.tensor_args.to_device(
+                [[-surface.dims[0] / 2, -surface.dims[1] / 2], [surface.dims[0] / 2, surface.dims[1] / 2]]
+            )
+            surface_z = surface.dims[2] / 2
+        else:
+            raise NotImplementedError(f"Only Cuboid surfaces supported for dynamic placement, not {type(surface)}")
+
+        # Sample XY positions within AABB in surface local frame
+        xy = torch.rand(num_samples, 2, device=obj.tensor_args.device)
+        xy = aabb_xy[0] + xy * (aabb_xy[1] - aabb_xy[0])
+
+        # Sample z-offset
+        z_lower, z_upper = 1e-3, 1e-2
+        z = torch.rand(num_samples, 1, device=obj.tensor_args.device)
+        z = z_lower + (z_upper - z_lower) * z
+        z += obj_z_delta + surface_z
+
+        # Combine xyz in surface local frame
+        xyz_local = torch.cat([xy, z], dim=1)
+
+        # Transform to world frame using surface placement poses
+        surface_poses = action_4dof_to_mat4x4(surface_placements)  # [num_samples, 4, 4]
+
+        # Transform local xyz to world frame
+        xyz_local_hom = torch.cat([xyz_local, torch.ones(num_samples, 1, device=xyz_local.device)], dim=1)
+        xyz_world_hom = torch.matmul(surface_poses, xyz_local_hom.unsqueeze(-1)).squeeze(-1)
+        xyz_world = xyz_world_hom[:, :3]
+
+        # Sample yaw
+        yaw = sample_yaw(num_samples, None, obj.tensor_args.device)
+
+        # Combine into 4-DOF placement
+        place_4dof = torch.cat([xyz_world, yaw.unsqueeze(-1)], dim=1)
+        return place_4dof
 
     def __call__(self, plan_skeleton: PlanSkeleton, verbose: bool = True) -> Optional[Particles]:
         config = self.config
@@ -190,6 +281,7 @@ class ParticleInitializer:
                     continue
 
                 # Sample placements pose of object (in world frame)
+                # Place operator is for STATIC surfaces only (e.g., table)
                 obj_curobo = world.get_object(obj)
                 obj_spheres = world.get_collision_spheres(obj)
                 if config.random_init:
@@ -200,6 +292,7 @@ class ParticleInitializer:
                     xyz = sample_between_bounds(num_particles * 4, aabb)
                     sampled_placements = torch.cat([xyz, yaw.unsqueeze(-1)], dim=1)
                 else:
+                    # Static surface - use initial pose from world
                     surface_curobo = world.get_object(surface)
                     sampled_placements = place_4dof_sampler(num_particles * 4, obj_curobo, obj_spheres, surface_curobo)
 
@@ -242,6 +335,75 @@ class ParticleInitializer:
                         "ik_result": ik_result,
                         "grasp": particles[grasp],
                     }
+
+            # PlaceOnDynamicSurface (for block stacking)
+            elif op_name == PlaceOnDynamicSurface.name:
+                obj, grasp, placement, obj2, q = params
+                if not world.has_object(obj):
+                    raise ValueError(f"{obj=} not found in world")
+                if grasp not in particles:
+                    raise ValueError(f"{grasp=} should already be bound")
+                if placement in particles:
+                    raise ValueError(f"{placement=} shouldn't already be bound")
+                if not world.has_object(obj2):
+                    raise ValueError(f"{obj2=} not found in world")
+                if q in particles:
+                    raise ValueError(f"{q=} shouldn't already be bound")
+
+                # PlaceOnDynamicSurface is for DYNAMIC surfaces only (e.g., blocks on blocks)
+                # We need to sample relative to where the surface block (obj2) was placed
+                obj2_placement_param = self._find_surface_placement(obj2, plan_skeleton, idx)
+                if not obj2_placement_param or obj2_placement_param not in particles:
+                    raise ValueError(
+                        f"PlaceOnDynamicSurface requires obj2 {obj2} to have been placed earlier, "
+                        f"but couldn't find placement parameter"
+                    )
+
+                # Sample placements pose of object (in world frame)
+                obj_curobo = world.get_object(obj)
+                obj_spheres = world.get_collision_spheres(obj)
+                obj2_curobo = world.get_object(obj2)
+
+                # Get where obj2 (the surface) was actually placed
+                obj2_placements = particles[obj2_placement_param]  # [num_particles, 4]
+                log_debug(f"{header}. Object {obj2} (surface) is movable and placed at {obj2_placement_param}")
+
+                # Expand obj2 placements: repeat each placement 4 times to match sample count
+                # [num_particles, 4] -> [num_particles * 4, 4]
+                obj2_placements_expanded = obj2_placements.repeat_interleave(4, dim=0)
+
+                # Sample placements relative to each obj2 (surface) placement pose
+                sampled_placements = self._place_on_dynamic_surface(
+                    num_particles * 4, obj_curobo, obj_spheres, obj2_curobo, obj2_placements_expanded
+                )
+
+                # Select the placements that are not in collision with the object
+                world_from_obj = action_4dof_to_mat4x4(sampled_placements)  # desired placement pose
+                obj_place_spheres = transform_spheres(obj_spheres, world_from_obj)
+                place_coll = world.collision_fn(obj_place_spheres[:, None].contiguous())[:, 0]
+                best_idxs = place_coll.topk(num_particles, largest=False).indices
+                sampled_placements = sampled_placements[best_idxs]
+                world_from_obj = world_from_obj[best_idxs]
+
+                # Set particles and solve for robot configurations
+                particles[placement] = sampled_placements
+
+                # Get the hand pose given the placement pose in world frame
+                if config.grasp_dof == 4:
+                    obj_from_grasp = action_4dof_to_mat4x4(particles[grasp])
+                else:
+                    obj_from_grasp = action_6dof_to_mat4x4(particles[grasp])
+                world_from_grasp = world_from_obj @ obj_from_grasp
+                world_from_ee = world_from_grasp @ world.tool_from_ee
+
+                # Solve IK
+                world_from_ee = Pose.from_matrix(world_from_ee)
+                ik_result = world.ik_solver.solve_batch(world_from_ee, seed_config=None)
+                log_debug(
+                    f"{header}. IK success: {ik_result.success.sum()}/{num_particles}, took {ik_result.solve_time:.2f}s"
+                )
+                particles[q] = ik_result.solution[:, 0]
+                deferred_params.remove(q)
 
             # Push Button (without stick)
             elif op_name == Push.name:

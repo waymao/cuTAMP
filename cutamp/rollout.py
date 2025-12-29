@@ -14,7 +14,7 @@ from jaxtyping import Float
 
 from cutamp.utils.common import Particles, action_6dof_to_mat4x4, action_4dof_to_mat4x4
 from cutamp.config import TAMPConfiguration
-from cutamp.tamp_domain import MoveFree, MoveHolding, Pick, Place, Push, PushStick, Conf
+from cutamp.tamp_domain import MoveFree, MoveHolding, Pick, Place, PlaceOnDynamicSurface, Push, PushStick, Conf
 from cutamp.tamp_world import (
     TAMPWorld,
 )
@@ -155,7 +155,7 @@ class RolloutFunction:
                 action_to_pose_ts[grasp_name] = pose_ts
 
             # Place
-            elif op_name == Place.name:
+            elif op_name == Place.name or op_name == PlaceOnDynamicSurface.name:
                 obj_name, grasp_name, place_name, _, _ = ground_op.values
 
                 # Place is desired object pose in world frame

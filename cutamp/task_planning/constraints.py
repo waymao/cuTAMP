@@ -52,6 +52,11 @@ class StablePlacement(Constraint):
         super().__init__(obj, grasp, placement, surface)
 
 
+class COMPlacement(Constraint):
+    def __init__(self, obj, grasp, placement, surface):
+        super().__init__(obj, grasp, placement, surface)
+
+
 class ValidPush(Constraint):
     def __init__(self, button, push_pose):
         super().__init__(button, push_pose)

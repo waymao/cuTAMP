@@ -15,6 +15,7 @@ from typing import Sequence
 
 from cutamp.task_planning import Fluent, Parameter, TAMPOperator, State
 from cutamp.task_planning.constraints import (
+    COMPlacement,
     CollisionFree,
     CollisionFreeGrasp,
     CollisionFreeHolding,
@@ -50,9 +51,11 @@ CanPush = Fluent("CanPush", [Parameter("button", "button")])
 IsMovable = Fluent("IsMovable", [Parameter("obj", Movable)])
 IsButton = Fluent("IsButton", [Parameter("button", Button)])
 IsSurface = Fluent("IsSurface", [Parameter("surface", Surface)])
+CanBeUsedAsSurface = Fluent("CanBeUsedAsSurface", [Parameter("obj", Movable)])
 IsStick = Fluent("IsStick", [Parameter("obj", Movable)])
 HasNotPickedUp = Fluent("HasNotPickedUp", [Parameter("obj", Movable)])
 On = Fluent("On", [Parameter("obj", Movable), Parameter("surface", Surface)])
+OnObject = Fluent("OnObject", [Parameter("obj", Movable), Parameter("obj2", Movable)])
 
 all_tamp_fluents = [
     At,
@@ -70,8 +73,9 @@ all_tamp_fluents = [
     IsStick,
     HasNotPickedUp,
     On,
+    OnObject,
+    CanBeUsedAsSurface,
 ]
-
 
 # Parameters - used for naming in operators, so it's easier to read when debugging
 q = Parameter("q", Conf)
@@ -80,6 +84,7 @@ q_end = Parameter("q_end", Conf)
 traj = Parameter("traj", Traj)
 
 obj = Parameter("obj", Movable)
+obj2 = Parameter("obj2", Movable)
 button = Parameter("button", Button)
 surface = Parameter("surface", Surface)
 
@@ -160,6 +165,33 @@ Place = TAMPOperator(
     costs=[],
 )
 
+PlaceOnDynamicSurface = TAMPOperator(
+    "PlaceOnDynamicSurface",
+    [obj, grasp, placement, obj2, q],
+    preconditions=[
+        At(q),
+        Holding(obj),
+        HoldingWithGrasp(obj, grasp),
+        CanBeUsedAsSurface(obj2),
+        IsMovable(obj2),
+        JustMoved(),
+    ],
+    add_effects=[HandEmpty(), CanMove(), OnObject(obj, obj2)],
+    del_effects=[
+        Holding(obj),
+        HoldingWithGrasp(obj, grasp),
+        JustMoved(),
+        IsMovable(obj2),
+    ],
+    constraints=[
+        KinematicConstraint(q, placement),
+        COMPlacement(obj, grasp, placement, obj2),
+        CollisionFreePlacement(obj, placement, obj2),
+    ],
+    costs=[],
+)
+
+
 
 Push = TAMPOperator(
     "Push",
@@ -197,7 +229,7 @@ PushStick = TAMPOperator(
     costs=[],
 )
 
-all_tamp_operators = [MoveFree, MoveHolding, Pick, Place, Push, PushStick]
+all_tamp_operators = [MoveFree, MoveHolding, Pick, Place, PlaceOnDynamicSurface, Push, PushStick]
 
 
 def get_initial_state(
@@ -208,6 +240,7 @@ def get_initial_state(
     for movable in movables:
         initial_state.add(IsMovable.ground(movable))
         initial_state.add(HasNotPickedUp.ground(movable))
+        initial_state.add(CanBeUsedAsSurface.ground(movable))
 
     for surface in surfaces:
         initial_state.add(IsSurface.ground(surface))

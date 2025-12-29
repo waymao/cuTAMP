@@ -1,0 +1,48 @@
+name: block_stacking
+
+geometries:
+  cuboid:
+    # Movables
+    block0:
+      color: [244, 67, 54]  # Red
+      dims: [0.05, 0.05, 0.05]
+      pose: [0.30, -0.30, 0.04, 1.0, 0.0, 0.0, 0.0]
+    block1:
+      color: [33, 150, 243]  # Blue
+      dims: [0.05, 0.05, 0.05]
+      pose: [0.30, -0.10, 0.04, 1.0, 0.0, 0.0, 0.0]
+    block2:
+      color: [251, 140, 0]  # Orange
+      dims: [0.05, 0.05, 0.05]
+      pose: [0.30, 0.10, 0.04, 1.0, 0.0, 0.0, 0.0]
+    block3:
+      color: [76, 175, 80]  # Green
+      dims: [0.05, 0.05, 0.05]
+      pose: [0.30, 0.30, 0.04, 1.0, 0.0, 0.0, 0.0]
+    block4:
+      color: [156, 39, 176]  # Purple
+      dims: [0.05, 0.05, 0.05]
+      pose: [0.60, -0.20, 0.04, 1.0, 0.0, 0.0, 0.0]
+    block5:
+      color: [255, 235, 59]  # Yellow
+      dims: [0.05, 0.05, 0.05]
+      pose: [0.60, 0.20, 0.04, 1.0, 0.0, 0.0, 0.0]
+
+    # Statics
+    table:
+      color: [139, 69, 19]
+      dims: [0.6, 0.8, 0.02]
+      pose: [0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+
+types:
+  Movable: [block0, block1, block2, block3]
+  Surface: [table]  # Blocks can be stacked on each other for 6-block tower
+
+goal:
+  - "On": [block0, table]  # block0 on table (base)
+  - "OnObject": [block1, block0]  # block1 on block0
+  - "OnObject": [block2, block1]  # block2 on block1
+  - "OnObject": [block3, block2]  # block3 on block2
+  # - "OnObject": [block4, block3]  # block4 on block3
+  # - "OnObject": [block5, block4]  # block5 on block4 (top)
+  - HandEmpty: []
