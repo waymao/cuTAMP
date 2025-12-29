@@ -37,6 +37,10 @@ default_constraint_to_mult = {
         "block2_support": 1.0,
         "block3_in_xy": 100.0,
         "block3_support": 1.0,
+        "block4_in_xy": 100.0,
+        "block4_support": 1.0,
+        "block5_in_xy": 100.0,
+        "block5_support": 1.0,
     }
 }
 
@@ -97,6 +101,10 @@ default_constraint_to_tol = {
         "block2_support": 1e-2,
         "block3_in_xy": 1e-3,
         "block3_support": 1e-2,
+        "block4_in_xy": 1e-3,
+        "block4_support": 1e-2,
+        "block5_in_xy": 1e-3,
+        "block5_support": 1e-2,
     },
     COMPlacement.type: {
         "goal_in_xy": 1e-3,
@@ -119,6 +127,10 @@ default_constraint_to_tol = {
         "block2_support": 1e-1,
         "block3_in_xy": 1e-3,
         "block3_support": 1e-1,
+        "block4_in_xy": 1e-3,
+        "block4_support": 1e-1,
+        "block5_in_xy": 1e-3,
+        "block5_support": 1e-1,
     },
     ValidPush.type: {"dist_from_button": 0.0},
 }
