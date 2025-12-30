@@ -151,6 +151,22 @@ def sample_plan_skeleton(
         if satisfying_mask.any():
             best_cost = costs[satisfying_mask].min().item()
             best_soft_cost = cost_reducer.soft_costs(cost_dict)[satisfying_mask].min().item()
+
+            # Print best initial particle (before optimization)
+            indices = torch.arange(config.num_particles, device=costs.device)
+            best_idx = indices[satisfying_mask][costs[satisfying_mask].argmin()]
+
+            print("\n" + "="*70)
+            print(f"BEST INITIAL PARTICLE (Plan {plan_count + 1})")
+            print("="*70)
+            for param_name, param_value in sorted(plan_particles.items()):
+                if param_value.ndim == 2:
+                    # Extract the best particle's values
+                    best_values = param_value[best_idx].cpu().numpy()
+                    values_str = ", ".join([f"{v:.4f}" for v in best_values])
+                    print(f"{param_name:8s} ({len(best_values):2d}): [{values_str}]")
+            print(f"Initial Cost: {best_cost:.6f}")
+            print("="*70 + "\n")
         else:
             best_cost, best_soft_cost = float("inf"), float("inf")
 
@@ -377,6 +393,20 @@ def run_cutamp(
             exp_logger.log_dict(f"optimization/opt_{opt_iter:04d}", metrics)
             if has_satisfying:
                 best_particle = get_best_particle(plan_info, config, constraint_checker, cost_reducer)
+
+                # Print best particle values
+                print("\n" + "="*70)
+                print("BEST PARTICLE VALUES")
+                print("="*70)
+                for param_name, param_value in sorted(best_particle.items()):
+                    if param_value.ndim == 1:
+                        # Single vector (e.g., grasp, placement, configuration)
+                        values_str = ", ".join([f"{v:.4f}" for v in param_value.cpu().numpy()])
+                        print(f"{param_name:8s} ({param_value.shape[0]:2d}): [{values_str}]")
+                    else:
+                        # Multi-dimensional (shouldn't happen for best particle, but handle it)
+                        print(f"{param_name:8s}: shape {tuple(param_value.shape)}")
+                print("="*70 + "\n")
         else:
             # This is the parallelized sampling baseline
             assert config.approach == "sampling"
@@ -528,4 +558,41 @@ def run_cutamp(
     # Log constraint and cost multipliers
     exp_logger.log_dict("multipliers", cost_reducer.cost_config)
     exp_logger.log_dict("tolerances", constraint_checker.constraint_config)
+
+    # Print timing summary
+    timer_summaries = timer.get_summaries()
+    print("\n" + "="*70)
+    print("TIMING SUMMARY")
+    print("="*70)
+
+    # Task Planning
+    if "get_plan_generator" in timer_summaries:
+        print(f"Task Planning:           {timer_summaries['get_plan_generator']['total']:.4f}s")
+
+    # Initial Pose Sampling (includes particle initialization)
+    if "sample_initial_plans" in timer_summaries:
+        total_sampling = timer_summaries['sample_initial_plans']['total']
+        print(f"Initial Plan Sampling:   {total_sampling:.4f}s")
+        if "initialize_particles" in timer_summaries:
+            init_time = timer_summaries['initialize_particles']['total']
+            print(f"  - Particle Init:       {init_time:.4f}s ({init_time/total_sampling*100:.1f}%)")
+
+    # Optimization
+    if "start_optimization" in timer_summaries:
+        print(f"Optimization:            {timer_summaries['start_optimization']['total']:.4f}s")
+
+    # Motion Planning (cuRobo)
+    curobo_keys = [k for k in timer_summaries.keys() if 'curobo' in k.lower()]
+    if curobo_keys:
+        curobo_total = sum(timer_summaries[k]['total'] for k in curobo_keys)
+        print(f"Motion Planning:         {curobo_total:.4f}s")
+        for key in curobo_keys:
+            print(f"  - {key}: {timer_summaries[key]['total']:.4f}s")
+
+    # Total time
+    total_time = sum(v['total'] for v in timer_summaries.values())
+    print(f"{'-'*70}")
+    print(f"Total Time:              {total_time:.4f}s")
+    print("="*70 + "\n")
+
     return curobo_plan, overall_metrics["num_satisfying_final"]
