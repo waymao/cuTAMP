@@ -364,18 +364,28 @@ class ParticleInitializer:
                 obj_spheres = world.get_collision_spheres(obj)
                 obj2_curobo = world.get_object(obj2)
 
-                # Get where obj2 (the surface) was actually placed
-                obj2_placements = particles[obj2_placement_param]  # [num_particles, 4]
-                log_debug(f"{header}. Object {obj2} (surface) is movable and placed at {obj2_placement_param}")
+                if config.random_init:
+                    # Random initialization: scatter blocks randomly in workspace (stress test mode)
+                    yaw = sample_yaw(num_particles * 4, None, self.world.tensor_args.device)
+                    aabb = world.world_aabb.clone()
+                    aabb[0, 2] = 0.0
+                    aabb[1, 2] = max(aabb[1, 2], 0.2)
+                    xyz = sample_between_bounds(num_particles * 4, aabb)
+                    sampled_placements = torch.cat([xyz, yaw.unsqueeze(-1)], dim=1)
+                else:
+                    # Normal mode: sample placements relative to the dynamic surface (block stacking)
+                    # Get where obj2 (the surface) was actually placed
+                    obj2_placements = particles[obj2_placement_param]  # [num_particles, 4]
+                    log_debug(f"{header}. Object {obj2} (surface) is movable and placed at {obj2_placement_param}")
 
-                # Expand obj2 placements: repeat each placement 4 times to match sample count
-                # [num_particles, 4] -> [num_particles * 4, 4]
-                obj2_placements_expanded = obj2_placements.repeat_interleave(4, dim=0)
+                    # Expand obj2 placements: repeat each placement 4 times to match sample count
+                    # [num_particles, 4] -> [num_particles * 4, 4]
+                    obj2_placements_expanded = obj2_placements.repeat_interleave(4, dim=0)
 
-                # Sample placements relative to each obj2 (surface) placement pose
-                sampled_placements = self._place_on_dynamic_surface(
-                    num_particles * 4, obj_curobo, obj_spheres, obj2_curobo, obj2_placements_expanded
-                )
+                    # Sample placements relative to each obj2 (surface) placement pose
+                    sampled_placements = self._place_on_dynamic_surface(
+                        num_particles * 4, obj_curobo, obj_spheres, obj2_curobo, obj2_placements_expanded
+                    )
 
                 # Select the placements that are not in collision with the object
                 world_from_obj = action_4dof_to_mat4x4(sampled_placements)  # desired placement pose

@@ -29,17 +29,17 @@ default_constraint_to_mult = {
         "align_yaw": 5e-2,
     },
     COMPlacement.type: {
-        "block0_in_xy": 100.0,      # Weight for XY
+        "block0_in_xy": 1.0,      # Weight for XY
         "block0_support": 1.0,    # Weight for Z (slightly higher)
-        "block1_in_xy": 100.0,
+        "block1_in_xy": 1.0,
         "block1_support": 1.0,
-        "block2_in_xy": 100.0,
+        "block2_in_xy": 1.0,
         "block2_support": 1.0,
-        "block3_in_xy": 100.0,
+        "block3_in_xy": 1.0,
         "block3_support": 1.0,
-        "block4_in_xy": 100.0,
+        "block4_in_xy": 1.0,
         "block4_support": 1.0,
-        "block5_in_xy": 100.0,
+        "block5_in_xy": 1.0,
         "block5_support": 1.0,
     }
 }

@@ -30,8 +30,8 @@ class TAMPConfiguration:
     num_resampling_attempts: int = 0
 
     # Optimization hyperparams
-    num_opt_steps: int = 1_000
-    lr: float = 7e-3  # default LR for optimizer
+    num_opt_steps: int = 5_000
+    lr: float = 5e-3  # default LR for optimizer
     conf_lr: float = 2.226e-2  # LR for robot configurations
 
     ## Advanced args - for soft cost experiments. Warning! Might cause unexpected behavior if not used correctly.
@@ -57,7 +57,7 @@ class TAMPConfiguration:
     cache_subgraphs: bool = False
     skip_failed_subgraphs: bool = False
     # Random particle initialization for placements and robot configurations. Not supported for all domains.
-    random_init: bool = False
+    random_init: bool = True
 
     ## Collision Checking
     # Movable object collision sphere representation
