@@ -148,27 +148,60 @@ def sample_plan_skeleton(
         if config.optimize_soft_costs:
             consider_types.add("cost")
         costs = cost_reducer(cost_dict, consider_types=consider_types)
+
+        # Always find best particle by cost (even if not satisfying)
+        indices = torch.arange(config.num_particles, device=costs.device)
+        best_overall_idx = costs.argmin()
+        best_overall_cost = costs[best_overall_idx].item()
+        soft_costs = cost_reducer.soft_costs(cost_dict)
+        best_overall_soft_cost = soft_costs[best_overall_idx].item()
+
         if satisfying_mask.any():
             best_cost = costs[satisfying_mask].min().item()
-            best_soft_cost = cost_reducer.soft_costs(cost_dict)[satisfying_mask].min().item()
-
-            # Print best initial particle (before optimization)
-            indices = torch.arange(config.num_particles, device=costs.device)
-            best_idx = indices[satisfying_mask][costs[satisfying_mask].argmin()]
-
-            print("\n" + "="*70)
-            print(f"BEST INITIAL PARTICLE (Plan {plan_count + 1})")
-            print("="*70)
-            for param_name, param_value in sorted(plan_particles.items()):
-                if param_value.ndim == 2:
-                    # Extract the best particle's values
-                    best_values = param_value[best_idx].cpu().numpy()
-                    values_str = ", ".join([f"{v:.4f}" for v in best_values])
-                    print(f"{param_name:8s} ({len(best_values):2d}): [{values_str}]")
-            print(f"Initial Cost: {best_cost:.6f}")
-            print("="*70 + "\n")
+            best_soft_cost = soft_costs[satisfying_mask].min().item()
+            best_satisfying_idx = indices[satisfying_mask][costs[satisfying_mask].argmin()]
+            # Use best satisfying particle for display
+            best_idx = best_satisfying_idx
+            is_satisfying = True
         else:
             best_cost, best_soft_cost = float("inf"), float("inf")
+            # Use best overall particle for display (even though not satisfying)
+            best_idx = best_overall_idx
+            is_satisfying = False
+
+        # Print best initial particle (before optimization)
+        print("\n" + "="*70)
+        print(f"BEST INITIAL PARTICLE (Plan {plan_count + 1})")
+        print("="*70)
+        print(f"Plan Skeleton: {[op.name for op in plan_skeleton]}")
+        print(f"Particle Index: {best_idx.item()}/{config.num_particles}")
+        print(f"Satisfying Particles: {satisfying_mask.sum().item()}/{config.num_particles}")
+        print(f"Constraints Satisfied: {'YES' if is_satisfying else 'NO'}")
+        print("-"*70)
+        print("Parameter Values:")
+        print("-"*70)
+        for param_name, param_value in sorted(plan_particles.items()):
+            # Extract the best particle's values
+            if param_value.ndim == 2:
+                best_values = param_value[best_idx].cpu().numpy()
+                values_str = ", ".join([f"{v:.4f}" for v in best_values])
+                print(f"  {param_name:20s} [{len(best_values):2d}]: [{values_str}]")
+            elif param_value.ndim == 1:
+                # Single value per particle
+                best_value = param_value[best_idx].cpu().item()
+                print(f"  {param_name:20s} [ 1]: [{best_value:.4f}]")
+            else:
+                # Higher dimensional (e.g., 3D or more)
+                shape_str = "x".join(str(s) for s in param_value.shape[1:])
+                print(f"  {param_name:20s} [{shape_str}]: <multi-dim array>")
+        print("-"*70)
+        if is_satisfying:
+            print(f"Initial Total Cost:  {best_cost:.6f}")
+            print(f"Initial Soft Cost:   {best_soft_cost:.6f}")
+        else:
+            print(f"Initial Total Cost:  {best_overall_cost:.6f} (UNSATISFYING)")
+            print(f"Initial Soft Cost:   {best_overall_soft_cost:.6f} (UNSATISFYING)")
+        print("="*70 + "\n")
 
     plan_info = {
         "idx": plan_count,
